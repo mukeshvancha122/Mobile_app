@@ -1,5 +1,5 @@
 {
-  "name": "forge-inventory",
+  "name": "forge-ops",
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {

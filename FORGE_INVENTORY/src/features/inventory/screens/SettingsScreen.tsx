@@ -77,7 +77,7 @@ export function SettingsScreen() {
           />
         </Card>
         <View>
-          <Text style={styles.footnote}>Forge Inventory · local preview · no backend yet</Text>
+          <Text style={styles.footnote}>Forge Ops · local preview · no backend yet</Text>
         </View>
       </ScrollView>
     </Screen>

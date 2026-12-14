@@ -87,7 +87,7 @@ export function InventoryListScreen({ navigation }: Props) {
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <View style={styles.titleRow}>
           <View>
-            <Text style={styles.kicker}>Forge</Text>
+            <Text style={styles.kicker}>Forge Ops</Text>
             <Text style={styles.title}>Inventory</Text>
           </View>
           <IconButton onPress={openImport} accessibilityLabel="Import Excel">

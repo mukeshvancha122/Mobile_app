@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Forge Inventory",
-    "slug": "forge-inventory",
+    "name": "Forge Ops",
+    "slug": "forge-ops",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "forgeinventory",
+    "scheme": "forgeops",
     "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon",

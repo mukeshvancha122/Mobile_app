@@ -1,4 +1,4 @@
-# Forge Inventory
+# Forge Ops
 
 Local-first inventory UI built with Expo, TypeScript, and React Navigation.
 
