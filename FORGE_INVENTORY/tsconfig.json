@@ -14,7 +14,21 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
-    ".expo/types/**/*.ts",
     "expo-env.d.ts"
+  ],
+  "exclude": [
+    "src/app",
+    "src/constants",
+    "src/hooks",
+    "src/components/app-tabs.tsx",
+    "src/components/app-tabs.web.tsx",
+    "src/components/animated-icon.tsx",
+    "src/components/animated-icon.web.tsx",
+    "src/components/themed-text.tsx",
+    "src/components/themed-view.tsx",
+    "src/components/hint-row.tsx",
+    "src/components/external-link.tsx",
+    "src/components/web-badge.tsx",
+    "src/components/ui/collapsible.tsx"
   ]
 }

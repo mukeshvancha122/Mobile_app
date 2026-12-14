@@ -1,0 +1,24 @@
+import { NavigatorScreenParams } from '@react-navigation/native';
+
+export type InventoryStackParamList = {
+  InventoryList: undefined;
+  ItemDetail: { itemId: string };
+  ItemForm: { itemId?: string };
+  ReceiveStock: { itemId: string };
+  LogUsage: { itemId: string };
+  ExcelImport: undefined;
+};
+
+export type AlertsStackParamList = {
+  AlertsList: undefined;
+  ItemDetail: { itemId: string };
+  ReceiveStock: { itemId: string };
+  LogUsage: { itemId: string };
+  ItemForm: { itemId?: string };
+};
+
+export type RootTabParamList = {
+  Inventory: NavigatorScreenParams<InventoryStackParamList>;
+  Alerts: NavigatorScreenParams<AlertsStackParamList>;
+  Settings: undefined;
+};
