@@ -17,6 +17,8 @@ const screenOptions = {
   headerTitleStyle: { ...typography.heading, color: colors.text },
   headerStyle: { backgroundColor: colors.background },
   contentStyle: { backgroundColor: colors.background },
+  animation: 'fade_from_bottom' as const,
+  animationDuration: 220,
 };
 
 function formTitle({ route }: { route: { params?: { itemId?: string } } }) {

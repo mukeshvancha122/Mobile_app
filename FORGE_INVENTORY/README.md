@@ -1,12 +1,26 @@
 # Forge Ops
 
-Local-first inventory UI built with Expo, TypeScript, and React Navigation.
+Role-based inventory workspace built with Expo, TypeScript, React Navigation, and Firebase Auth + Firestore.
 
-## Get started
+## Firebase setup
+
+1. Create a Firebase project and a web app.
+2. Enable Email/Password authentication.
+3. Create a Cloud Firestore database.
+4. Copy `.env.example` to `.env` and paste the web app config.
+5. Deploy access rules and indexes:
+
+```bash
+npx firebase-tools deploy --only firestore:rules,firestore:indexes
+```
+
+6. Restart Expo so the public env values load.
 
 ```bash
 npm install
 npx expo start
 ```
 
-Inventory, stock movements, Excel import, low-stock alerts, and settings all run on mock data persisted with AsyncStorage.
+The first account creates a business and becomes the founding owner. Owners can invite more owners or employees from Settings. Employees can view inventory, receive stock, and log usage. Expenses, analytics, and settings stay owner-only.
+
+Inventory still uses the local preview catalog in this phase. Firestore inventory writes land in the next phase.

@@ -10,6 +10,7 @@ import { EmptyState, FAB, IconButton, InventorySkeleton, Screen } from '../../..
 import { colors, spacing, typography } from '../../../theme';
 import { InventoryStackParamList } from '../../../types/navigation';
 import { FilterChips } from '../components/FilterChips';
+import { useRole } from '../../../hooks/useRole';
 import { useInventory } from '../hooks/InventoryContext';
 import { useInventoryFilters } from '../hooks/useInventoryFilters';
 import { InventoryItem, StockFilter } from '../types';
@@ -31,6 +32,7 @@ function getItemLayout(_: ArrayLike<InventoryItem> | null | undefined, index: nu
 export function InventoryListScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { items, loading, refreshing, refresh } = useInventory();
+  const { canManageInventory } = useRole();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
   const [category, setCategory] = useState<string | null>(null);
@@ -66,10 +68,14 @@ export function InventoryListScreen({ navigation }: Props) {
         <EmptyState
           icon={<PackageOpen size={28} color={colors.textSecondary} />}
           title="No items yet"
-          message="Add your first item or import a spreadsheet to get started."
-          actionLabel="Add item"
-          onAction={openAdd}
-          actionIcon={<Plus size={18} color={colors.white} />}
+          message={
+            canManageInventory
+              ? 'Add your first item or import a spreadsheet to get started.'
+              : 'An owner has not added inventory yet.'
+          }
+          actionLabel={canManageInventory ? 'Add item' : undefined}
+          onAction={canManageInventory ? openAdd : undefined}
+          actionIcon={canManageInventory ? <Plus size={18} color={colors.white} /> : undefined}
         />
       );
     }
@@ -80,7 +86,7 @@ export function InventoryListScreen({ navigation }: Props) {
         message="Try a different search or filter."
       />
     );
-  }, [items.length, openAdd]);
+  }, [canManageInventory, items.length, openAdd]);
 
   return (
     <Screen>
@@ -90,9 +96,11 @@ export function InventoryListScreen({ navigation }: Props) {
             <Text style={styles.kicker}>Forge Ops</Text>
             <Text style={styles.title}>Inventory</Text>
           </View>
-          <IconButton onPress={openImport} accessibilityLabel="Import Excel">
-            <FileSpreadsheet size={20} color={colors.accent} />
-          </IconButton>
+          {canManageInventory ? (
+            <IconButton onPress={openImport} accessibilityLabel="Import Excel">
+              <FileSpreadsheet size={20} color={colors.accent} />
+            </IconButton>
+          ) : null}
         </View>
         <SearchBar value={query} onChangeText={setQuery} />
         <FilterChips
@@ -121,7 +129,7 @@ export function InventoryListScreen({ navigation }: Props) {
           }
         />
       )}
-      <FAB onPress={openAdd} />
+      {canManageInventory ? <FAB onPress={openAdd} /> : null}
     </Screen>
   );
 }

@@ -6,6 +6,7 @@ import { CategoryIcon } from '../../../components/inventory/CategoryIcon';
 import { Badge, Button, Card, EmptyState, Screen } from '../../../components/ui';
 import { colors, spacing, typography } from '../../../theme';
 import { formatCurrency, formatDate, formatStock, isLowStock } from '../../../utils/format';
+import { useRole } from '../../../hooks/useRole';
 import { useInventory } from '../hooks/InventoryContext';
 
 type DetailParams = { itemId: string };
@@ -14,6 +15,7 @@ type Props = NativeStackScreenProps<{ ItemDetail: DetailParams; ItemForm: { item
 
 export function ItemDetailScreen({ navigation, route }: Props) {
   const { getItem } = useInventory();
+  const { canManageInventory } = useRole();
   const item = getItem(route.params.itemId);
 
   const goEdit = useCallback(() => {
@@ -70,12 +72,14 @@ export function ItemDetailScreen({ navigation, route }: Props) {
         </Card>
 
         <View style={styles.actions}>
-          <Button
-            label="Edit"
-            variant="secondary"
-            onPress={goEdit}
-            icon={<Pencil size={18} color={colors.text} />}
-          />
+          {canManageInventory ? (
+            <Button
+              label="Edit"
+              variant="secondary"
+              onPress={goEdit}
+              icon={<Pencil size={18} color={colors.text} />}
+            />
+          ) : null}
           <Button
             label="Receive Stock"
             onPress={goReceive}

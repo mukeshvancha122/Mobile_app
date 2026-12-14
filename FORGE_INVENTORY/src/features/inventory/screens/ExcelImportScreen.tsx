@@ -1,8 +1,8 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Download, FileUp, Upload } from 'lucide-react-native';
-import { Button, Screen, useToast } from '../../../components/ui';
+import { Download, FileUp, ShieldAlert, Upload } from 'lucide-react-native';
+import { Button, EmptyState, Screen, useToast } from '../../../components/ui';
 import { colors, spacing, typography } from '../../../theme';
 import {
   applyMapping,
@@ -17,6 +17,7 @@ import {
 } from '../../../utils/excel';
 import { ColumnMappingCard } from '../components/ColumnMappingCard';
 import { ImportPreviewTable } from '../components/ImportPreviewTable';
+import { useRole } from '../../../hooks/useRole';
 import { useInventory } from '../hooks/InventoryContext';
 import { InventoryStackParamList } from '../../../types/navigation';
 
@@ -24,6 +25,7 @@ type Props = NativeStackScreenProps<InventoryStackParamList, 'ExcelImport'>;
 
 export function ExcelImportScreen({ navigation }: Props) {
   const { importRows } = useInventory();
+  const { canManageInventory } = useRole();
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -117,6 +119,18 @@ export function ExcelImportScreen({ navigation }: Props) {
       setBusy(false);
     }
   }, [importRows, mapping, navigation, parsed, showToast]);
+
+  if (!canManageInventory) {
+    return (
+      <Screen>
+        <EmptyState
+          icon={<ShieldAlert size={28} color={colors.textSecondary} />}
+          title="Owners only"
+          message="Excel import is limited to owners."
+        />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>

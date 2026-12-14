@@ -17,8 +17,18 @@ export type AlertsStackParamList = {
   ItemForm: { itemId?: string };
 };
 
+export type AuthStackParamList = {
+  Login: undefined;
+  RegisterOwner: undefined;
+  JoinInvite: undefined;
+  ResetPassword: undefined;
+};
+
 export type RootTabParamList = {
   Inventory: NavigatorScreenParams<InventoryStackParamList>;
   Alerts: NavigatorScreenParams<AlertsStackParamList>;
+  Expenses: undefined;
+  Analytics: undefined;
   Settings: undefined;
+  Account: undefined;
 };

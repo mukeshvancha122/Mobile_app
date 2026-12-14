@@ -1,10 +1,11 @@
 import React, { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Check } from 'lucide-react-native';
-import { Button, Screen, useToast } from '../../../components/ui';
+import { Check, ShieldAlert } from 'lucide-react-native';
+import { Button, EmptyState, Screen, useToast } from '../../../components/ui';
 import { colors, spacing } from '../../../theme';
 import { ItemFormFields } from '../components/ItemFormFields';
+import { useRole } from '../../../hooks/useRole';
 import { useInventory } from '../hooks/InventoryContext';
 import { useItemForm } from '../hooks/useItemForm';
 
@@ -15,6 +16,7 @@ type Props = NativeStackScreenProps<
 
 export function ItemFormScreen({ navigation, route }: Props) {
   const { getItem, addItem, updateItem } = useInventory();
+  const { canManageInventory } = useRole();
   const { showToast } = useToast();
   const existing = route.params?.itemId ? getItem(route.params.itemId) : undefined;
   const form = useItemForm(existing);
@@ -41,6 +43,18 @@ export function ItemFormScreen({ navigation, route }: Props) {
       setSaving(false);
     }
   }, [addItem, existing, form, navigation, showToast, updateItem]);
+
+  if (!canManageInventory) {
+    return (
+      <Screen>
+        <EmptyState
+          icon={<ShieldAlert size={28} color={colors.textSecondary} />}
+          title="Owners only"
+          message="Employees can view items, receive stock, and log usage."
+        />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>

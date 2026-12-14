@@ -19,7 +19,9 @@
   "exclude": [
     "src/app",
     "src/constants",
-    "src/hooks",
+    "src/hooks/use-theme.ts",
+    "src/hooks/use-color-scheme.ts",
+    "src/hooks/use-color-scheme.web.ts",
     "src/components/app-tabs.tsx",
     "src/components/app-tabs.web.tsx",
     "src/components/animated-icon.tsx",

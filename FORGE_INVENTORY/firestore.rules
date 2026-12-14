@@ -1,0 +1,174 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasProfile() {
+      return signedIn() && exists(userPath());
+    }
+
+    function me() {
+      return get(userPath()).data;
+    }
+
+    function activeMember() {
+      return hasProfile() && me().active != false;
+    }
+
+    function sameBusiness(businessId) {
+      return activeMember() && me().businessId == businessId;
+    }
+
+    function isOwner(businessId) {
+      return sameBusiness(businessId) && me().role == 'owner';
+    }
+
+    function isEmployee(businessId) {
+      return sameBusiness(businessId) && me().role == 'employee';
+    }
+
+    function isMember(businessId) {
+      return isOwner(businessId) || isEmployee(businessId);
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (
+        request.auth.uid == uid ||
+        (hasProfile() && me().role == 'owner' && resource.data.businessId == me().businessId)
+      );
+
+      allow list: if hasProfile()
+        && me().role == 'owner'
+        && resource.data.businessId == me().businessId;
+
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.businessId is string
+        && request.resource.data.name is string
+        && request.resource.data.email is string
+        && request.resource.data.role in ['owner', 'employee']
+        && request.resource.data.createdAt is string
+        && request.resource.data.createdBy is string
+        && request.resource.data.createdByName is string
+        && (
+          (
+            request.resource.data.role == 'owner'
+            && request.resource.data.createdBy == uid
+            && get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerId == uid
+          )
+          || (
+            request.resource.data.joinedWithInvite is string
+            && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.joinedWithInvite)).data.usedBy == uid
+            && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.joinedWithInvite)).data.role == request.resource.data.role
+            && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.joinedWithInvite)).data.businessId == request.resource.data.businessId
+          )
+        );
+
+      allow update: if signedIn() && (
+        (
+          request.auth.uid == uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.businessId == resource.data.businessId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt', 'updatedBy', 'updatedByName'])
+        )
+        || (
+          me().role == 'owner'
+          && resource.data.businessId == me().businessId
+          && request.resource.data.businessId == resource.data.businessId
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'updatedAt', 'updatedBy', 'updatedByName'])
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    match /businesses/{businessId} {
+      allow get: if isMember(businessId) || (signedIn() && resource.data.ownerId == request.auth.uid);
+      allow list: if false;
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.createdAt is string
+        && request.resource.data.createdByName is string;
+
+      allow update: if isOwner(businessId)
+        && request.resource.data.ownerId == resource.data.ownerId;
+
+      allow delete: if isOwner(businessId) && resource.data.ownerId == request.auth.uid;
+
+      match /inventory/{itemId} {
+        allow read: if isMember(businessId);
+        allow create, delete: if isOwner(businessId);
+        allow update: if isOwner(businessId) || (
+          isEmployee(businessId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['currentStock', 'lastUpdated', 'updatedAt', 'updatedBy', 'updatedByName'])
+        );
+      }
+
+      match /stockMovements/{movementId} {
+        allow read: if isMember(businessId);
+        allow create: if isMember(businessId)
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.type in ['receive', 'usage']
+          && request.resource.data.itemId is string
+          && request.resource.data.quantity is number
+          && request.resource.data.timestamp is string;
+        allow update, delete: if false;
+      }
+
+      match /expenses/{expenseId} {
+        allow read, write: if isOwner(businessId);
+      }
+
+      match /analyticsSnapshots/{snapshotId} {
+        allow read, write: if isOwner(businessId);
+      }
+
+      match /activity/{eventId} {
+        allow read: if isOwner(businessId);
+        allow create: if isMember(businessId)
+          && request.resource.data.actorId == request.auth.uid
+          && request.resource.data.action is string
+          && request.resource.data.createdAt is string
+          && request.resource.data.createdAtMs is number;
+        allow update, delete: if false;
+      }
+    }
+
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list: if hasProfile()
+        && me().role == 'owner'
+        && resource.data.businessId == me().businessId;
+
+      allow create: if hasProfile()
+        && me().role == 'owner'
+        && request.resource.data.businessId == me().businessId
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.role in ['owner', 'employee']
+        && request.resource.data.usedBy == null
+        && request.resource.data.code == code;
+
+      allow update: if signedIn()
+        && resource.data.usedBy == null
+        && request.resource.data.usedBy == request.auth.uid
+        && request.resource.data.businessId == resource.data.businessId
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedAt', 'usedBy', 'usedByName']);
+
+      allow delete: if hasProfile()
+        && me().role == 'owner'
+        && resource.data.businessId == me().businessId;
+    }
+  }
+}
