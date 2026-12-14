@@ -21,6 +21,6 @@ npm install
 npx expo start
 ```
 
-The first account creates a business and becomes the founding owner. Owners can invite more owners or employees from Settings. Employees can view inventory, receive stock, and log usage. Expenses, analytics, and settings stay owner-only.
+The first owner sets up the business. After that, owners create every other account in Settings and share the email and password. People sign in with those credentials and cannot register themselves. Employees can view inventory, receive stock, and log usage. Expenses, analytics, and settings stay owner-only.
 
 Inventory still uses the local preview catalog in this phase. Firestore inventory writes land in the next phase.

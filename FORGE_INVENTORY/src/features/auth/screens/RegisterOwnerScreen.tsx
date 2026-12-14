@@ -41,7 +41,7 @@ export function RegisterOwnerScreen(_props: Props) {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <FadeIn style={styles.form}>
             <Text style={styles.copy}>
-              You become the founding owner. Invite more owners later from Settings.
+              You become the founding owner. After this, owners create every other account and share the email and password.
             </Text>
             <Input label="Your name" value={name} onChangeText={setName} placeholder="Alex Chen" />
             <Input

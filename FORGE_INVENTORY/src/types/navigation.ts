@@ -20,8 +20,6 @@ export type AlertsStackParamList = {
 export type AuthStackParamList = {
   Login: undefined;
   RegisterOwner: undefined;
-  JoinInvite: undefined;
-  ResetPassword: undefined;
 };
 
 export type RootTabParamList = {

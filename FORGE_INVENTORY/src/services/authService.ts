@@ -1,6 +1,9 @@
+import { deleteApp, initializeApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
+  getAuth,
+  inMemoryPersistence,
+  setPersistence,
   signInWithEmailAndPassword,
   signOut,
   updateProfile,
@@ -10,15 +13,16 @@ import {
   doc,
   getDoc,
   getDocs,
+  getFirestore,
   query,
-  runTransaction,
   setDoc,
+  updateDoc,
   where,
 } from 'firebase/firestore';
-import { AppUser, Business, Invite, UserRole } from '../types/auth';
-import { auditCreate, createInviteCode } from '../utils/audit';
+import { AppUser, Business, UserRole } from '../types/auth';
+import { auditCreate, auditUpdate } from '../utils/audit';
 import { logActivity } from './activityService';
-import { requireAuth, requireDb } from './firebase';
+import { firebaseConfig, requireAuth, requireDb } from './firebase';
 
 function authMessage(error: unknown): string {
   const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : '';
@@ -29,8 +33,19 @@ function authMessage(error: unknown): string {
     return 'Email or password is incorrect.';
   }
   if (code.includes('too-many-requests')) return 'Too many attempts. Try again shortly.';
+  if (code.includes('operation-not-allowed') || code.includes('configuration-not-found')) {
+    return 'Email and password sign-in is not enabled for this Firebase project yet.';
+  }
   if (error instanceof Error && error.message) return error.message;
   return 'Something went wrong. Please try again.';
+}
+
+function provisionId(email: string) {
+  const id = email.trim().toLowerCase();
+  if (!id || id.includes('/')) {
+    throw new Error('Enter a valid email address.');
+  }
+  return id;
 }
 
 export async function fetchUserProfile(uid: string): Promise<AppUser | null> {
@@ -53,18 +68,24 @@ export async function signIn(email: string, password: string) {
   try {
     const credential = await signInWithEmailAndPassword(requireAuth(), email.trim(), password);
     const profile = await fetchUserProfile(credential.user.uid);
-    if (profile) {
-      await logActivity({
-        businessId: profile.businessId,
-        action: 'sign_in',
-        entityType: 'auth',
-        entityId: profile.uid,
-        summary: `${profile.name} signed in`,
-        actorId: profile.uid,
-        actorName: profile.name,
-        actorRole: profile.role,
-      });
+    if (!profile) {
+      await signOut(requireAuth());
+      throw new Error('This account is not set up yet. Ask an owner for access.');
     }
+    if (profile.active === false) {
+      await signOut(requireAuth());
+      throw new Error('This account is turned off. Ask an owner to restore access.');
+    }
+    await logActivity({
+      businessId: profile.businessId,
+      action: 'sign_in',
+      entityType: 'auth',
+      entityId: profile.uid,
+      summary: `${profile.name} signed in`,
+      actorId: profile.uid,
+      actorName: profile.name,
+      actorRole: profile.role,
+    });
     return profile;
   } catch (error) {
     throw new Error(authMessage(error));
@@ -87,14 +108,6 @@ export async function signOutUser(profile?: AppUser | null) {
     }
   } finally {
     await signOut(requireAuth());
-  }
-}
-
-export async function resetPassword(email: string) {
-  try {
-    await sendPasswordResetEmail(requireAuth(), email.trim());
-  } catch (error) {
-    throw new Error(authMessage(error));
   }
 }
 
@@ -146,107 +159,108 @@ export async function registerOwner(input: {
   }
 }
 
-export async function registerWithInvite(input: {
-  name: string;
-  email: string;
-  password: string;
-  code: string;
-}) {
+export async function createMemberAccount(
+  actor: AppUser,
+  input: { name: string; email: string; password: string; role: UserRole },
+) {
+  if (actor.role !== 'owner') {
+    throw new Error('Only an owner can create accounts.');
+  }
+  const name = input.name.trim();
+  const email = input.email.trim().toLowerCase();
+  if (!name || !email || input.password.length < 6) {
+    throw new Error('Enter a name, email, and a password of at least 6 characters.');
+  }
+
+  const db = requireDb();
+  const stamp = auditCreate({ uid: actor.uid, name: actor.name });
+  const provisionRef = doc(db, 'accountProvisions', provisionId(email));
+  const existing = await getDoc(provisionRef);
+  if (existing.exists() && existing.data().usedBy) {
+    throw new Error('That email already has an account.');
+  }
+
+  await setDoc(provisionRef, {
+    email,
+    name,
+    role: input.role,
+    businessId: actor.businessId,
+    createdBy: actor.uid,
+    createdByName: actor.name,
+    createdAt: stamp.createdAt,
+    createdAtMs: stamp.createdAtMs,
+    usedBy: null,
+    usedAt: null,
+  });
+
+  const secondary = initializeApp(firebaseConfig, `provision-${Date.now()}`);
+  const secondaryAuth = getAuth(secondary);
   try {
-    const credential = await createUserWithEmailAndPassword(
-      requireAuth(),
-      input.email.trim(),
-      input.password,
-    );
+    await setPersistence(secondaryAuth, inMemoryPersistence);
+    const credential = await createUserWithEmailAndPassword(secondaryAuth, email, input.password);
     const uid = credential.user.uid;
-    const name = input.name.trim();
     await updateProfile(credential.user, { displayName: name });
-    const db = requireDb();
-    const code = input.code.trim().toUpperCase();
-    const inviteRef = doc(db, 'invites', code);
-
-    const profile = await runTransaction(db, async (tx) => {
-      const inviteSnap = await tx.get(inviteRef);
-      if (!inviteSnap.exists()) {
-        throw new Error('That invite code was not found.');
-      }
-      const invite = inviteSnap.data() as Invite;
-      if (invite.usedBy) {
-        throw new Error('That invite code has already been used.');
-      }
-      if (new Date(invite.expiresAt).getTime() < Date.now()) {
-        throw new Error('That invite code has expired.');
-      }
-      const stamp = auditCreate({ uid, name });
-      const next: Omit<AppUser, 'uid'> & { createdAtMs: number; joinedWithInvite: string } = {
-        role: invite.role,
-        name,
-        email: input.email.trim().toLowerCase(),
-        businessId: invite.businessId,
-        active: true,
-        createdAt: stamp.createdAt,
-        createdAtMs: stamp.createdAtMs,
-        createdBy: invite.createdBy,
-        createdByName: invite.createdByName,
-        updatedAt: stamp.updatedAt,
-        updatedBy: uid,
-        updatedByName: name,
-        joinedWithInvite: code,
-      };
-      tx.update(inviteRef, {
-        usedAt: stamp.createdAt,
-        usedBy: uid,
-        usedByName: name,
-      });
-      tx.set(doc(db, 'users', uid), next);
-      return { uid, ...next };
+    const secondaryDb = getFirestore(secondary);
+    const usedAt = new Date().toISOString();
+    await updateDoc(doc(secondaryDb, 'accountProvisions', provisionId(email)), {
+      usedBy: uid,
+      usedAt,
     });
-
+    await setDoc(doc(secondaryDb, 'users', uid), {
+      role: input.role,
+      name,
+      email,
+      businessId: actor.businessId,
+      active: true,
+      createdAt: stamp.createdAt,
+      createdAtMs: stamp.createdAtMs,
+      createdBy: actor.uid,
+      createdByName: actor.name,
+      updatedAt: stamp.updatedAt,
+      updatedBy: actor.uid,
+      updatedByName: actor.name,
+      provisionedFrom: email,
+    });
+    await signOut(secondaryAuth);
     await logActivity({
-      businessId: profile.businessId,
-      action: 'member_joined',
+      businessId: actor.businessId,
+      action: 'member_created',
       entityType: 'member',
       entityId: uid,
-      summary: `${name} joined as ${profile.role}`,
-      actorId: uid,
-      actorName: name,
-      actorRole: profile.role,
+      summary: `${actor.name} created ${name} as ${input.role}`,
+      actorId: actor.uid,
+      actorName: actor.name,
+      actorRole: actor.role,
     });
-    return profile;
+    return { email, password: input.password, name, role: input.role };
   } catch (error) {
     throw new Error(authMessage(error));
+  } finally {
+    await deleteApp(secondary).catch(() => undefined);
   }
 }
 
-export async function createInvite(actor: AppUser, role: UserRole) {
-  const db = requireDb();
-  const code = createInviteCode();
-  const stamp = auditCreate({ uid: actor.uid, name: actor.name });
-  const business = await fetchBusiness(actor.businessId);
-  const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-  await setDoc(doc(db, 'invites', code), {
-    code,
-    businessId: actor.businessId,
-    businessName: business?.name ?? 'Forge Ops',
-    role,
-    expiresAt: expires,
-    usedAt: null,
-    usedBy: null,
-    createdAt: stamp.createdAt,
-    createdBy: stamp.createdBy,
-    createdByName: stamp.createdByName,
+export async function setMemberActive(actor: AppUser, member: AppUser, active: boolean) {
+  if (actor.role !== 'owner') {
+    throw new Error('Only an owner can change account access.');
+  }
+  if (member.uid === actor.uid) {
+    throw new Error('You cannot turn off your own account.');
+  }
+  await updateDoc(doc(requireDb(), 'users', member.uid), {
+    active,
+    ...auditUpdate({ uid: actor.uid, name: actor.name }),
   });
   await logActivity({
     businessId: actor.businessId,
-    action: 'invite_created',
-    entityType: 'invite',
-    entityId: code,
-    summary: `${actor.name} created a ${role} invite`,
+    action: active ? 'member_reactivated' : 'member_deactivated',
+    entityType: 'member',
+    entityId: member.uid,
+    summary: `${actor.name} ${active ? 'restored' : 'turned off'} ${member.name}`,
     actorId: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
   });
-  return code;
 }
 
 export async function listBusinessMembers(businessId: string): Promise<AppUser[]> {

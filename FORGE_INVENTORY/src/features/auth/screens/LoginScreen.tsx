@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { LogIn, Mail, Warehouse } from 'lucide-react-native';
+import { LogIn, Warehouse } from 'lucide-react-native';
 import { Button, Input, Screen } from '../../../components/ui';
 import { FadeIn } from '../../../components/ui/FadeIn';
 import { useAuth } from '../../../hooks/useAuth';
@@ -20,7 +20,7 @@ export function LoginScreen({ navigation }: Props) {
   const onSubmit = useCallback(async () => {
     setError(null);
     if (!email.trim() || !password) {
-      setError('Enter your email and password.');
+      setError('Enter the email and password from your owner.');
       return;
     }
     setBusy(true);
@@ -34,8 +34,6 @@ export function LoginScreen({ navigation }: Props) {
   }, [email, password, signInWithEmail]);
 
   const goOwner = useCallback(() => navigation.navigate('RegisterOwner'), [navigation]);
-  const goJoin = useCallback(() => navigation.navigate('JoinInvite'), [navigation]);
-  const goReset = useCallback(() => navigation.navigate('ResetPassword'), [navigation]);
 
   return (
     <Screen>
@@ -46,8 +44,8 @@ export function LoginScreen({ navigation }: Props) {
               <Warehouse size={26} color={colors.accent} />
             </View>
             <Text style={styles.kicker}>Forge Ops</Text>
-            <Text style={styles.title}>Welcome back</Text>
-            <Text style={styles.copy}>Sign in to your business workspace.</Text>
+            <Text style={styles.title}>Sign in</Text>
+            <Text style={styles.copy}>Use the email and password your owner gave you.</Text>
           </FadeIn>
           <FadeIn delay={40} style={styles.form}>
             <Input
@@ -57,7 +55,7 @@ export function LoginScreen({ navigation }: Props) {
               autoCapitalize="none"
               keyboardType="email-address"
               autoComplete="email"
-              placeholder="you@business.com"
+              placeholder="name@business.com"
             />
             <Input
               label="Password"
@@ -65,7 +63,7 @@ export function LoginScreen({ navigation }: Props) {
               onChangeText={setPassword}
               secureTextEntry
               autoComplete="password"
-              placeholder="Your password"
+              placeholder="Password from your owner"
             />
             {error ? <Text style={styles.error}>{error}</Text> : null}
             <Button
@@ -74,14 +72,9 @@ export function LoginScreen({ navigation }: Props) {
               loading={busy}
               icon={<LogIn size={18} color={colors.white} />}
             />
-            <Pressable onPress={goReset} accessibilityRole="button" style={styles.link}>
-              <Mail size={16} color={colors.accent} />
-              <Text style={styles.linkText}>Forgot password</Text>
-            </Pressable>
           </FadeIn>
-          <FadeIn delay={80} style={styles.form}>
-            <Button label="Create a business" variant="secondary" onPress={goOwner} />
-            <Button label="Join with invite code" variant="ghost" onPress={goJoin} />
+          <FadeIn delay={80}>
+            <Button label="Set up the first business" variant="ghost" onPress={goOwner} />
           </FadeIn>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -126,16 +119,5 @@ const styles = StyleSheet.create({
   error: {
     ...typography.caption,
     color: colors.error,
-  },
-  link: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-  },
-  linkText: {
-    ...typography.bodyMedium,
-    color: colors.accent,
   },
 });

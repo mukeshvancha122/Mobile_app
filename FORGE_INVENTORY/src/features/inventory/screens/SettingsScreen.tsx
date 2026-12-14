@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Download, LogOut, RotateCcw, Trash2, UserPlus, Users } from 'lucide-react-native';
-import { Button, Card, Screen, useToast } from '../../../components/ui';
+import { Button, Card, Chip, Input, Screen, useToast } from '../../../components/ui';
 import { FadeIn } from '../../../components/ui/FadeIn';
 import { useAuth } from '../../../hooks/useAuth';
 import { colors, spacing, typography } from '../../../theme';
 import { AppUser, UserRole } from '../../../types/auth';
 import { confirmAction } from '../../../utils/confirm';
 import { exportInventory } from '../../../utils/excel';
-import { createInvite, listBusinessMembers } from '../../../services/authService';
+import { createMemberAccount, listBusinessMembers, setMemberActive } from '../../../services/authService';
 import { useInventory } from '../hooks/InventoryContext';
 
 function formatStamp(iso?: string) {
@@ -23,10 +23,14 @@ export function SettingsScreen() {
   const { profile, business, signOut } = useAuth();
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
-  const [inviteBusy, setInviteBusy] = useState<UserRole | null>(null);
-  const [inviteCode, setInviteCode] = useState<string | null>(null);
-  const [inviteRole, setInviteRole] = useState<UserRole | null>(null);
   const [members, setMembers] = useState<AppUser[]>([]);
+  const [memberName, setMemberName] = useState('');
+  const [memberEmail, setMemberEmail] = useState('');
+  const [memberPassword, setMemberPassword] = useState('');
+  const [memberRole, setMemberRole] = useState<UserRole>('employee');
+  const [creating, setCreating] = useState(false);
+  const [issued, setIssued] = useState<{ email: string; password: string; role: UserRole } | null>(null);
+  const [membersTick, setMembersTick] = useState(0);
 
   const businessId = profile?.businessId;
 
@@ -48,7 +52,7 @@ export function SettingsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [businessId, showToast]);
+  }, [businessId, membersTick, showToast]);
 
   const onExport = useCallback(async () => {
     setBusy(true);
@@ -80,20 +84,51 @@ export function SettingsScreen() {
     });
   }, [restoreSample, showToast]);
 
-  const onInvite = useCallback(
-    (role: UserRole) => {
+  const onCreateMember = useCallback(() => {
+    if (!profile) return;
+    setCreating(true);
+    void createMemberAccount(profile, {
+      name: memberName,
+      email: memberEmail,
+      password: memberPassword,
+      role: memberRole,
+    })
+      .then((created) => {
+        setIssued({ email: created.email, password: created.password, role: created.role });
+        setMemberName('');
+        setMemberEmail('');
+        setMemberPassword('');
+        setMembersTick((value) => value + 1);
+        showToast('Account created');
+      })
+      .catch((err) => {
+        showToast(err instanceof Error ? err.message : 'Could not create the account', 'error');
+      })
+      .finally(() => setCreating(false));
+  }, [memberEmail, memberName, memberPassword, memberRole, profile, showToast]);
+
+  const onToggleMember = useCallback(
+    (member: AppUser) => {
       if (!profile) return;
-      setInviteBusy(role);
-      void createInvite(profile, role)
-        .then((code) => {
-          setInviteCode(code);
-          setInviteRole(role);
-          showToast(`${role === 'owner' ? 'Owner' : 'Employee'} invite ready`);
-        })
-        .catch((err) => {
-          showToast(err instanceof Error ? err.message : 'Could not create invite', 'error');
-        })
-        .finally(() => setInviteBusy(null));
+      const nextActive = member.active === false;
+      confirmAction(
+        nextActive ? 'Restore access' : 'Turn off account',
+        nextActive
+          ? `${member.name} will be able to sign in again.`
+          : `${member.name} will no longer be able to sign in.`,
+        nextActive ? 'Restore' : 'Turn off',
+        () => {
+          void setMemberActive(profile, member, nextActive)
+            .then(() => {
+              setMembersTick((value) => value + 1);
+              showToast(nextActive ? 'Access restored' : 'Account turned off');
+            })
+            .catch((err) => {
+              showToast(err instanceof Error ? err.message : 'Could not update access', 'error');
+            });
+        },
+        !nextActive,
+      );
     },
     [profile, showToast],
   );
@@ -124,37 +159,60 @@ export function SettingsScreen() {
               <Text style={styles.heading}>Team</Text>
             </View>
             <Text style={styles.copy}>
-              Any owner can invite another owner or an employee. Invite codes expire in 7 days and can be used once.
+              Owners create each account and share the email and password. People cannot sign themselves up.
             </Text>
             {members.map((member) => (
               <View key={member.uid} style={styles.member}>
                 <Text style={styles.memberName}>{member.name}</Text>
                 <Text style={styles.copy}>
                   {member.role === 'owner' ? 'Owner' : 'Employee'} · {member.email}
+                  {member.active === false ? ' · Off' : ''}
                 </Text>
                 <Text style={styles.copy}>
-                  Joined {formatStamp(member.createdAt)} · invited by {member.createdByName}
+                  Created {formatStamp(member.createdAt)} · by {member.createdByName}
                 </Text>
+                {member.uid !== profile?.uid ? (
+                  <Button
+                    label={member.active === false ? 'Restore access' : 'Turn off account'}
+                    variant={member.active === false ? 'secondary' : 'danger'}
+                    onPress={() => onToggleMember(member)}
+                  />
+                ) : null}
               </View>
             ))}
-            <Button
-              label="Invite owner"
-              variant="secondary"
-              onPress={() => onInvite('owner')}
-              loading={inviteBusy === 'owner'}
-              icon={<UserPlus size={18} color={colors.text} />}
+            <Input label="Name" value={memberName} onChangeText={setMemberName} placeholder="Jordan Lee" />
+            <Input
+              label="Email"
+              value={memberEmail}
+              onChangeText={setMemberEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              placeholder="jordan@business.com"
             />
-            <Button
-              label="Invite employee"
-              variant="secondary"
-              onPress={() => onInvite('employee')}
-              loading={inviteBusy === 'employee'}
-              icon={<UserPlus size={18} color={colors.text} />}
+            <Input
+              label="Password"
+              value={memberPassword}
+              onChangeText={setMemberPassword}
+              secureTextEntry
+              placeholder="At least 6 characters"
             />
-            {inviteCode ? (
-              <Text style={styles.code}>
-                {inviteRole === 'owner' ? 'Owner' : 'Employee'} code · {inviteCode}
-              </Text>
+            <View style={styles.roles}>
+              <Chip label="Employee" selected={memberRole === 'employee'} onPress={() => setMemberRole('employee')} />
+              <Chip label="Owner" selected={memberRole === 'owner'} onPress={() => setMemberRole('owner')} />
+            </View>
+            <Button
+              label="Create account"
+              onPress={onCreateMember}
+              loading={creating}
+              icon={<UserPlus size={18} color={colors.white} />}
+            />
+            {issued ? (
+              <View style={styles.issued}>
+                <Text style={styles.memberName}>Share these credentials</Text>
+                <Text style={styles.copy}>Email · {issued.email}</Text>
+                <Text style={styles.copy}>Password · {issued.password}</Text>
+                <Text style={styles.copy}>Role · {issued.role === 'owner' ? 'Owner' : 'Employee'}</Text>
+              </View>
             ) : null}
           </Card>
 
@@ -243,9 +301,15 @@ const styles = StyleSheet.create({
     ...typography.bodyMedium,
     color: colors.text,
   },
-  code: {
-    ...typography.heading,
-    color: colors.accent,
+  roles: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  issued: {
+    gap: 4,
+    padding: spacing.md,
+    borderRadius: 12,
+    backgroundColor: colors.accentSoft,
   },
   footnote: {
     ...typography.caption,

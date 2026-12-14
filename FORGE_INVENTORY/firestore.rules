@@ -63,10 +63,13 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerId == uid
           )
           || (
-            request.resource.data.joinedWithInvite is string
-            && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.joinedWithInvite)).data.usedBy == uid
-            && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.joinedWithInvite)).data.role == request.resource.data.role
-            && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.joinedWithInvite)).data.businessId == request.resource.data.businessId
+            request.resource.data.provisionedFrom is string
+            && request.auth.token.email.lower() == request.resource.data.provisionedFrom
+            && request.resource.data.email == request.resource.data.provisionedFrom
+            && getAfter(/databases/$(database)/documents/accountProvisions/$(request.resource.data.provisionedFrom)).data.usedBy == uid
+            && getAfter(/databases/$(database)/documents/accountProvisions/$(request.resource.data.provisionedFrom)).data.role == request.resource.data.role
+            && getAfter(/databases/$(database)/documents/accountProvisions/$(request.resource.data.provisionedFrom)).data.businessId == request.resource.data.businessId
+            && getAfter(/databases/$(database)/documents/accountProvisions/$(request.resource.data.provisionedFrom)).data.createdBy == request.resource.data.createdBy
           )
         );
 
@@ -143,6 +146,40 @@ service cloud.firestore {
           && request.resource.data.createdAtMs is number;
         allow update, delete: if false;
       }
+    }
+
+    match /accountProvisions/{emailKey} {
+      allow get: if signedIn() && (
+        request.auth.token.email.lower() == resource.data.email
+        || (
+          hasProfile()
+          && me().role == 'owner'
+          && resource.data.businessId == me().businessId
+        )
+      );
+
+      allow create, update: if hasProfile()
+        && me().role == 'owner'
+        && me().active != false
+        && request.resource.data.businessId == me().businessId
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.role in ['owner', 'employee']
+        && request.resource.data.email is string
+        && (
+          request.resource.data.usedBy == null
+          || resource.data.usedBy == null
+        );
+
+      allow update: if signedIn()
+        && resource.data.usedBy == null
+        && request.auth.token.email.lower() == resource.data.email
+        && request.resource.data.usedBy == request.auth.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.businessId == resource.data.businessId
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy', 'usedAt']);
+
+      allow delete: if false;
     }
 
     match /invites/{code} {

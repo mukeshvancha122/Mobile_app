@@ -5,8 +5,6 @@ import {
   fetchBusiness,
   fetchUserProfile,
   registerOwner,
-  registerWithInvite,
-  resetPassword,
   signIn,
   signOutUser,
 } from '../services/authService';
@@ -24,13 +22,6 @@ type AuthContextValue = {
     password: string;
     businessName: string;
   }) => Promise<void>;
-  joinWithInvite: (input: {
-    name: string;
-    email: string;
-    password: string;
-    code: string;
-  }) => Promise<void>;
-  sendReset: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 };
@@ -44,6 +35,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadProfile = useCallback(async (uid: string) => {
     const next = await fetchUserProfile(uid);
+    if (next?.active === false) {
+      setProfile(null);
+      setBusiness(null);
+      return;
+    }
     setProfile(next);
     if (next?.businessId) {
       setBusiness(await fetchBusiness(next.businessId));
@@ -79,17 +75,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [loadProfile]);
 
-  const signInWithEmail = useCallback(
-    async (email: string, password: string) => {
-      const next = await signIn(email, password);
-      if (!next) {
-        throw new Error('This account is not linked to a business yet.');
-      }
-      setProfile(next);
-      setBusiness(await fetchBusiness(next.businessId));
-    },
-    [],
-  );
+  const signInWithEmail = useCallback(async (email: string, password: string) => {
+    const next = await signIn(email, password);
+    setProfile(next);
+    setBusiness(await fetchBusiness(next.businessId));
+  }, []);
 
   const createOwnerAccount = useCallback(
     async (input: { name: string; email: string; password: string; businessName: string }) => {
@@ -99,19 +89,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [],
   );
-
-  const joinWithInvite = useCallback(
-    async (input: { name: string; email: string; password: string; code: string }) => {
-      const next = await registerWithInvite(input);
-      setProfile(next);
-      setBusiness(await fetchBusiness(next.businessId));
-    },
-    [],
-  );
-
-  const sendReset = useCallback(async (email: string) => {
-    await resetPassword(email);
-  }, []);
 
   const signOut = useCallback(async () => {
     await signOutUser(profile);
@@ -127,22 +104,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       business,
       signInWithEmail,
       createOwnerAccount,
-      joinWithInvite,
-      sendReset,
       signOut,
       refreshProfile,
     }),
-    [
-      business,
-      createOwnerAccount,
-      initializing,
-      joinWithInvite,
-      profile,
-      refreshProfile,
-      sendReset,
-      signInWithEmail,
-      signOut,
-    ],
+    [business, createOwnerAccount, initializing, profile, refreshProfile, signInWithEmail, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

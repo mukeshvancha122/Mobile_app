@@ -33,7 +33,7 @@ export function AccountScreen() {
             </View>
           </Card>
           <Text style={styles.copy}>
-            Employees can view inventory, receive stock, log usage, and scan barcodes.
+            Employees can view inventory, receive stock, log usage, and scan barcodes. Ask an owner if you need a new password.
           </Text>
           <Button
             label="Sign out"
